@@ -12,15 +12,29 @@ export interface Position {
     line: number;
     column: number;
 }
+/** An edit that may fix a diagnostic: `replacement` in place of the text from `start` to `end`. */
+export interface Suggestion {
+    message: string;
+    /** Set together with `end`, or both `null`. */
+    start: Position | null;
+    end: Position | null;
+    replacement: string;
+}
 export interface Diagnostic {
     severity: "error" | "warning";
-    /** The pass that raised it, such as `"validation"` or `"type"`; `null` for parse and import errors. */
+    /**
+     * A lint's id, such as `"unused-variable"`, an error code's id, such as `"unknown-name"`, or else the pass that
+     * raised it: `"validation"`, `"type"`, `"emission"` or `"internal"`; `null` for file, pragma, parse and import errors,
+     * and for a library compiled as the entry.
+     */
     code: string | null;
     message: string;
     file: string;
     /** Set together with `end`, or both `null`. */
     start: Position | null;
     end: Position | null;
+    /** Edits that may fix it, for editors to offer. */
+    suggestions: Suggestion[];
 }
 export interface Parameter {
     name: string;
@@ -68,10 +82,12 @@ export interface WitnessElement extends Parameter {
     encoding: string;
     injected?: boolean;
 }
-export interface ArkadeCovenant {
+export interface ArkadeScript {
     inputs: Parameter[];
     asm: string[];
 }
+/** @deprecated Use `ArkadeScript`. */
+export type ArkadeCovenant = ArkadeScript;
 export interface TapLeaf {
     name: string;
     witness: WitnessElement[];
@@ -79,7 +95,7 @@ export interface TapLeaf {
 }
 export interface SpendGroup {
     name: string;
-    arkade?: ArkadeCovenant;
+    arkade?: ArkadeScript;
     leaves: TapLeaf[];
 }
 export interface SourceBundle {
@@ -94,31 +110,47 @@ export interface CompilerInfo {
     };
 }
 export interface CompilerArtifact {
-    formatVersion?: number;
+    formatVersion: number;
     contractName: string;
     structs?: StructDefinition[];
     constructorInputs: Parameter[];
     functions: SpendGroup[];
+    /** The `codeHash` of each contract a `<CONTRACT:Name(...)>` placeholder names, by name. */
+    contracts?: Record<string, string>;
+    /** `sha256:` and the SHA-256 of the fields above, which determine the scripts. */
+    codeHash?: string;
     source?: SourceBundle;
     compiler?: CompilerInfo;
     updatedAt?: string;
     fingerprint?: string;
 }
 export interface SourceRange {
-    /** Half-open range of indexes into the covenant's `asm`. */
+    /** Half-open range of indexes into the Arkade Script's `asm`. */
     asm: [number, number];
     /** 1-based `[line, column]` in the artifact's entry file, with UTF-16 columns. */
     start: [number, number];
     end: [number, number];
     message?: string;
 }
-/** Covenant source maps, linked to their artifact by its fingerprint. */
+/** Arkade Script source maps, linked to their artifact by its fingerprint. */
 export interface DebugInfo {
     formatVersion: number;
     artifactFingerprint?: string;
     functions: Record<string, {
         sourceMap: SourceRange[];
     }>;
+}
+export interface BuiltinDoc {
+    params?: string[];
+    result?: string;
+    type?: string;
+    index?: string;
+    tapscript?: boolean;
+    doc: string;
+}
+export interface BuiltinDocs {
+    functions: Record<string, BuiltinDoc>;
+    members: Record<string, BuiltinDoc>;
 }
 /**
  * Source errors are diagnostics with a `null` artifact, not a rejection. `diagnostics` lists every
@@ -141,5 +173,7 @@ export declare function check(input: CompileInput, options?: CompileOptions): Pr
 export declare function symbolAt(input: CompileInput, position: Position): Promise<SymbolInfo | null>;
 /** The names usable at a position of the entry file, for completion. */
 export declare function completionsAt(input: CompileInput, position: Position): Promise<Completions>;
+/** Every builtin function and `tx`/`this` member, with its signature and docs. */
+export declare function builtinDocs(): Promise<BuiltinDocs>;
 /** Read the version from the installed WASM compiler. */
 export declare function version(): Promise<string>;
